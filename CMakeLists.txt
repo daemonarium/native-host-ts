@@ -10,22 +10,38 @@ else()
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Prefer the in-repo rpc so the addon matches the db API in this workspace.
-# A standalone checkout still fetches the published tag.
+# Prefer the in-repo rpc and contracts so the addon matches this workspace.
+# A checkout without those siblings fetches the published tags.
 set(_local_rpc "${CMAKE_CURRENT_SOURCE_DIR}/../../rpc/rpc-cpp")
-if(EXISTS "${_local_rpc}/src/examples/structures/db.hpp")
+set(_local_contracts "${CMAKE_CURRENT_SOURCE_DIR}/../../contracts")
+if(EXISTS "${_local_contracts}/include/waos/db.hpp" AND EXISTS "${_local_rpc}/src/serialization/stream_protocol.hpp")
   set(RPC_CPP_DIR "${_local_rpc}")
-elseif(NOT TARGET cpp_rpc)
-  include(FetchContent)
-  FetchContent_Declare(cpp_rpc
-    GIT_REPOSITORY https://github.com/daemonarium/rpc-cpp.git
-    GIT_TAG v0.2.0
-    GIT_SHALLOW TRUE
-  )
-  FetchContent_MakeAvailable(cpp_rpc)
-  set(RPC_CPP_DIR ${cpp_rpc_SOURCE_DIR})
+  if(NOT TARGET cpp_rpc)
+    add_subdirectory(${_local_rpc} ${CMAKE_BINARY_DIR}/rpc-cpp)
+  endif()
+  if(NOT TARGET waos_db)
+    add_subdirectory(${_local_contracts} ${CMAKE_BINARY_DIR}/contracts)
+  endif()
 else()
+  if(NOT TARGET cpp_rpc)
+    include(FetchContent)
+    FetchContent_Declare(cpp_rpc
+      GIT_REPOSITORY https://github.com/daemonarium/rpc-cpp.git
+      GIT_TAG v0.3.0
+      GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(cpp_rpc)
+  endif()
   set(RPC_CPP_DIR ${cpp_rpc_SOURCE_DIR})
+  if(NOT TARGET waos_db)
+    include(FetchContent)
+    FetchContent_Declare(waos_contracts
+      GIT_REPOSITORY https://github.com/daemonarium/contracts.git
+      GIT_TAG v0.1.0
+      GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(waos_contracts)
+  endif()
 endif()
 
 # node-addon-api lives next to this package, or hoisted at the stack workspace root.
@@ -84,7 +100,7 @@ if(NATIVE_HOST_DB)
     ${CMAKE_CURRENT_SOURCE_DIR}/../../db/db-cpp/third_party/concurrentqueue
   )
   target_compile_definitions(${PROJECT_NAME} PRIVATE NATIVE_HOST_DB)
-  target_link_libraries(${PROJECT_NAME} PRIVATE pthread)
+  target_link_libraries(${PROJECT_NAME} PRIVATE pthread waos_db)
   if(DEFINED ENV{P2996_COMPILER_SYSROOT} AND NOT "$ENV{P2996_COMPILER_SYSROOT}" STREQUAL "")
     set(_p2996_sysroot "$ENV{P2996_COMPILER_SYSROOT}")
   else()
