@@ -1,10 +1,21 @@
 cmake_minimum_required(VERSION 3.17)
 project(nativeHost CXX C)
 
-set(CMAKE_CXX_STANDARD 20)
+option(NATIVE_HOST_DB "Compile the db and key_store native services" OFF)
+
+if(NATIVE_HOST_DB)
+  set(CMAKE_CXX_STANDARD 26)
+else()
+  set(CMAKE_CXX_STANDARD 20)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-if(NOT TARGET cpp_rpc)
+# Prefer the in-repo rpc so the addon matches the db API in this workspace.
+# A standalone checkout still fetches the published tag.
+set(_local_rpc "${CMAKE_CURRENT_SOURCE_DIR}/../../rpc/rpc-cpp")
+if(EXISTS "${_local_rpc}/src/examples/structures/db.hpp")
+  set(RPC_CPP_DIR "${_local_rpc}")
+elseif(NOT TARGET cpp_rpc)
   include(FetchContent)
   FetchContent_Declare(cpp_rpc
     GIT_REPOSITORY https://github.com/daemonarium/rpc-cpp.git
@@ -12,8 +23,10 @@ if(NOT TARGET cpp_rpc)
     GIT_SHALLOW TRUE
   )
   FetchContent_MakeAvailable(cpp_rpc)
+  set(RPC_CPP_DIR ${cpp_rpc_SOURCE_DIR})
+else()
+  set(RPC_CPP_DIR ${cpp_rpc_SOURCE_DIR})
 endif()
-set(RPC_CPP_DIR ${cpp_rpc_SOURCE_DIR})
 
 # node-addon-api lives next to this package, or hoisted at the stack workspace root.
 set(_addon_search "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -60,6 +73,42 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
   NAPI_VERSION=8
   NODE_ADDON_API_DISABLE_DEPRECATED
 )
+
+if(NATIVE_HOST_DB)
+  target_sources(${PROJECT_NAME} PRIVATE
+    src/db_service.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../db/db-cpp/src/db_native_process.cpp
+  )
+  target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../db/db-cpp/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../db/db-cpp/third_party/concurrentqueue
+  )
+  target_compile_definitions(${PROJECT_NAME} PRIVATE NATIVE_HOST_DB)
+  target_link_libraries(${PROJECT_NAME} PRIVATE pthread)
+  if(DEFINED ENV{P2996_COMPILER_SYSROOT} AND NOT "$ENV{P2996_COMPILER_SYSROOT}" STREQUAL "")
+    set(_p2996_sysroot "$ENV{P2996_COMPILER_SYSROOT}")
+  else()
+    set(_p2996_sysroot "${CMAKE_CURRENT_SOURCE_DIR}/../../reflection-toolchain/sysroot")
+  endif()
+  # db.hpp uses reflection annotations. The experimental libc++ in the
+  # reflection sysroot is what provides std::meta.
+  target_compile_options(${PROJECT_NAME} PRIVATE
+    -freflection
+    -fparameter-reflection
+    -fannotation-attributes
+    -fexpansion-statements
+    -nostdinc++
+    "SHELL:-I${_p2996_sysroot}/usr/include/x86_64-linux-gnu/c++/v1"
+    "SHELL:-I${_p2996_sysroot}/usr/include/c++/v1"
+  )
+  target_link_options(${PROJECT_NAME} PRIVATE
+    "-L${_p2996_sysroot}/usr/lib"
+    "-Wl,-rpath,${_p2996_sysroot}/usr/lib"
+    -lc++
+    -lc++abi
+    -lunwind
+  )
+endif()
 
 # Do not link libnode on Linux; cmake-js MODULE linking is sufficient
 if(WIN32)

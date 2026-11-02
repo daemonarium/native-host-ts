@@ -1,4 +1,5 @@
 build/
+build-db/
 node_modules/
 *.node
 .cmake-js/

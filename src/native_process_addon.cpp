@@ -134,6 +134,9 @@ namespace {
       if(o.Has("bufSize") && o.Get("bufSize").IsNumber()) {
         opts.buf_size = o.Get("bufSize").As<Napi::Number>().Uint32Value();
       }
+      if(o.Has("storeMode") && o.Get("storeMode").IsString()) {
+        opts.store_mode = o.Get("storeMode").As<Napi::String>().Utf8Value();
+      }
     }
 
     Napi::Object obj = NativeProcessHandle::constructor.New({});
@@ -152,7 +155,7 @@ namespace {
     // Echo does not wait on WAL completions. Unref so mocha can exit if the
     // test skips kill(). DB fill/batch needs the handle to keep the loop alive
     // until uv_async_send from the WAL worker.
-    if(service_type != "db") {
+    if(service_type != "db" && service_type != "key_store") {
       uv_unref(reinterpret_cast<uv_handle_t*>(&wrap->io_wake_async));
     }
     wrap->service->set_io_wake([wrap]() {

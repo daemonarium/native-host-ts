@@ -13,6 +13,8 @@ namespace waos::native_host {
   struct service_create_opts {
     std::string data_dir;
     std::size_t buf_size = 65536;
+    // "kv" or "key_store". Empty follows the service name.
+    std::string store_mode;
   };
 
   class native_service {

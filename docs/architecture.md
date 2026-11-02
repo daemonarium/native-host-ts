@@ -29,9 +29,20 @@ They are not linked as the reflection library. Echo does not use
 `[[=...]]` reflection, so this build does not need
 `reflection-toolchain`.
 
-## Later
+## Database services
 
-The database service is a later tag, after `daemonarium/db-cpp`.
-The addon source still has `#ifdef NATIVE_HOST_DB` around that
-registration. This repository's CMake does not define the macro, and
-it does not contain `db_service`.
+`option(NATIVE_HOST_DB OFF)`. When ON, the addon compiles
+`src/db_service.cpp` and `db_native_process.cpp`, switches that build to
+C++26, and registers two services: `db` (key_value_store) and `key_store`.
+`createNativeProcess` reads `opts.storeMode` (`"kv"` or `"key_store"`).
+The default echo build stays C++20 and does not link the LSM.
+
+This target needs the reflection clang (`[[=...]]` on `db.hpp`). CMake
+adds `-freflection` and the sysroot libc++ from `P2996_COMPILER_SYSROOT`,
+or from `daemonarium/reflection-toolchain/sysroot` when that variable is
+unset. It links `pthread` and does not link `libcpp_rpc` —
+`circular_buffer.c` is already in the addon. The in-repo `rpc-cpp` is
+used when it sits next to this package; a standalone checkout fetches
+the published tag. The host opens socket 0, and `on_socket_opened(0)` calls
+`open_control_socket()`. `uv_async` stays referenced for both `db` and
+`key_store` so WAL workers can wake the loop.
