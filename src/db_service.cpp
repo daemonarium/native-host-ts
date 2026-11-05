@@ -5,6 +5,7 @@
 #include "db_native_process.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
@@ -32,6 +33,13 @@ namespace waos::native_host {
       out.socket_count = socket_count;
       out.buf_size = opts.buf_size == 0 ? 65536 : opts.buf_size;
       out.flush_threshold = 64 * 1024;
+      // Optional test override of the 64 KiB default.
+      if(const char* env = std::getenv("ODB_NATIVE_FLUSH_THRESHOLD")) {
+        const unsigned long long parsed = std::strtoull(env, nullptr, 10);
+        if(parsed > 0) {
+          out.flush_threshold = static_cast<std::size_t>(parsed);
+        }
+      }
       return out;
     }
 
